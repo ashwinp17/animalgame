@@ -1,0 +1,146 @@
+import os
+import random
+from typing import Optional
+
+try:
+    from openai import OpenAI  # type: ignore
+except Exception:  # pragma: no cover
+    OpenAI = None  # type: ignore
+
+# Initialize OpenAI client only if API key is present
+def create_client_if_available() -> Optional["OpenAI"]:
+    api_key = os.environ.get("OPENAI_API_KEY")
+    if not api_key or OpenAI is None:
+        return None
+    try:
+        return OpenAI(api_key=api_key)
+    except Exception:
+        return None
+
+client = create_client_if_available()
+
+BUILT_IN_CLUES = {
+    "elephant": [
+        "It uses its long, flexible nose to grab food and water.",
+        "It is the largest land animal and has big, fan-like ears.",
+    ],
+    "lion": [
+        "This animal is known as the 'king of the jungle' and lives in prides.",
+        "Males often have a large mane around their head.",
+    ],
+    "tiger": [
+        "It has bold orange fur with black stripes and is an excellent swimmer.",
+    ],
+    "giraffe": [
+        "It uses a very long neck to reach leaves high in trees.",
+    ],
+    "zebra": [
+        "It has black-and-white stripes unique to each individual.",
+    ],
+    "penguin": [
+        "It is a bird that cannot fly but is an excellent swimmer.",
+    ],
+    "dolphin": [
+        "A very intelligent marine mammal known for echolocation.",
+    ],
+    "owl": [
+        "A nocturnal bird with a rotating head and silent flight.",
+    ],
+    "bear": [
+        "Large omnivore that may hibernate during winter months.",
+    ],
+}
+
+def get_animal_clue(animal: str) -> str:
+    """Get a clue for the animal from OpenAI if available; otherwise use built-in clues."""
+    # Offline path: built-in clues
+    clues = BUILT_IN_CLUES.get(animal.lower())
+    if client is None and clues:
+        return random.choice(clues)
+
+    if client is None:
+        return "This animal has distinctive features and is commonly known."
+
+    # Online path: ask model; fall back to built-in on failure
+    try:
+        response = client.chat.completions.create(
+            model="gpt-3.5-turbo",
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You provide one short clue about a given animal. "
+                        "Do not say the name or too-obvious identifiers."
+                    ),
+    },
+    {
+      "role": "user",
+                    "content": f"Give one concise, non-obvious clue about a {animal}.",
+                },
+            ],
+            max_tokens=60,
+            temperature=0.7,
+        )
+        text = response.choices[0].message.content.strip()
+        if not text:
+            raise ValueError("empty response")
+        return text
+    except Exception:
+        if clues:
+            return random.choice(clues)
+        return "This animal has distinctive features and is commonly known."
+
+def animal_guessing_game():
+    """Main game function"""
+    print("🦁 Welcome to the Animal Guessing Game! 🦁")
+    print("I'm thinking of an animal. You have 5 attempts to guess it!")
+    print("-" * 50)
+    
+    # List of animals to choose from
+    animals = [
+        "elephant", "lion", "tiger", "giraffe", "zebra", "monkey", "penguin", 
+        "dolphin", "whale", "shark", "eagle", "owl", "bear", "wolf", "fox",
+        "rabbit", "squirrel", "deer", "kangaroo", "koala", "panda", "sloth",
+        "cheetah", "leopard", "rhinoceros", "hippopotamus", "crocodile", "snake",
+        "frog", "butterfly", "bee", "spider", "octopus", "jellyfish", "starfish"
+    ]
+    
+    # Select random animal
+    secret_animal = random.choice(animals)
+    attempts = 5
+    
+    print(f"I'm thinking of an animal... Let me give you a clue!")
+    print()
+    
+    while attempts > 0:
+        # Get clue from OpenAI
+        clue = get_animal_clue(secret_animal)
+        print(f"🔍 Clue: {clue}")
+        print()
+        
+        # Get user's guess
+        guess = input(f"You have {attempts} attempts left. What's your guess? ").lower().strip()
+        
+        if guess == secret_animal.lower():
+            print(f"🎉 Congratulations! You guessed it! It was a {secret_animal}!")
+            print("You win! 🏆")
+            break
+        else:
+            attempts -= 1
+            if attempts > 0:
+                print(f"❌ Not quite! Try again.")
+                print()
+            else:
+                print(f"😞 Game over! The animal was a {secret_animal}.")
+                print("Better luck next time!")
+    
+    # Ask if they want to play again
+    play_again = input("\nWould you like to play again? (y/n): ").lower().strip()
+    if play_again in ['y', 'yes']:
+        print("\n" + "="*50)
+        animal_guessing_game()
+    else:
+        print("Thanks for playing! 👋")
+
+if __name__ == "__main__":
+    animal_guessing_game()
